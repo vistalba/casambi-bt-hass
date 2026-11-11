@@ -12,7 +12,7 @@ import shutil
 from typing import Any, Final
 
 from bleak.backends.device import BLEDevice
-from CasambiBt import Casambi, Group, Scene, Unit, UnitControlType
+from CasambiBt import Casambi, Group, Scene, SwitchEvent, Unit, UnitControlType
 from CasambiBt.errors import (
     AuthenticationError,
     BluetoothDeviceNotFoundError,
@@ -53,6 +53,7 @@ from .const import (
     CONF_OFFLINE_MODE,
     CONNECT_TIMEOUT,
     DOMAIN,
+    EVENT_SWITCH,
     NETWORK_REFRESH_INTERVAL,
     PLATFORMS,
     RECONNECT_BACKOFF_MAX,
@@ -456,6 +457,7 @@ class CasambiApi:
 
             self.casa.registerDisconnectCallback(self._casa_disconnect)
             self.casa.registerUnitChangedHandler(self._unit_changed_handler)
+            self.casa.registerSwitchEventHandler(self._switch_event_handler)
 
             try:
                 await asyncio.wait_for(
@@ -790,6 +792,7 @@ class CasambiApi:
         except Exception:
             _LOGGER.exception("Error during disconnect.")
         self.casa.unregisterUnitChangedHandler(self._unit_changed_handler)
+        self.casa.unregisterSwitchEventHandler(self._switch_event_handler)
 
     @callback
     def _casa_disconnect(self) -> None:
@@ -857,6 +860,35 @@ class CasambiApi:
     def _unit_changed_handler(self, unit: Unit) -> None:
         for c in list(self._callback_map.get(unit.deviceId, ())):
             c(unit)
+
+    @callback
+    def _switch_event_handler(self, event: SwitchEvent) -> None:
+        """Forward a switch event from the Casambi network to the HA event bus.
+
+        Retransmissions are already filtered by casambi-bt.
+        Every event is forwarded so that quick consecutive presses are preserved.
+        """
+        unit = next((u for u in self.casa.units if u.deviceId == event.unit_id), None)
+        device_id: str | None = None
+        if unit is not None:
+            device = dr.async_get(self.hass).async_get_device_by_identifier(
+                (DOMAIN, unit.uuid), self.conf_entry.entry_id
+            )
+            if device is not None:
+                device_id = device.id
+
+        self.hass.bus.async_fire(
+            EVENT_SWITCH,
+            {
+                "entry_id": self.conf_entry.entry_id,
+                "device_id": device_id,
+                "unit_id": event.unit_id,
+                "unit_uuid": unit.uuid if unit is not None else None,
+                "unit_name": unit.name if unit is not None else None,
+                "button": event.button,
+                "event": event.event.name.lower(),
+            },
+        )
 
     @callback
     def _bluetooth_callback(

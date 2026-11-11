@@ -15,6 +15,8 @@ CONF_BACKUP: Final = "backup"
 # e.g. one restored from an offline backup.
 CONF_OFFLINE_MODE: Final = "offline_mode"
 
+EVENT_SWITCH: Final = f"{DOMAIN}_switch_event"
+
 RECONNECT_BACKOFF_START: Final = 2
 RECONNECT_BACKOFF_STEP: Final = 2
 RECONNECT_BACKOFF_MAX: Final = 300
