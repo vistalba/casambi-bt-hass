@@ -329,6 +329,7 @@ class CasambiApi:
         # The library runs its disconnect callbacks while it still reports
         # itself as connected, so the link state is tracked here instead.
         self._link_up = False
+        self._switch_listeners: list[Callable[[SwitchEvent, Unit | None], None]] = []
         self._cancel_bluetooth_callback: Callable[[], None] | None = None
         self._reconnect_task: asyncio.Task[None] | None = None
         # Set when the network rejected the credentials. No reconnect is
@@ -862,6 +863,18 @@ class CasambiApi:
             c(unit)
 
     @callback
+    def register_switch_listener(
+        self, c: Callable[[SwitchEvent, Unit | None], None]
+    ) -> Callable[[], None]:
+        """Register a callback for switch events.
+
+        :param c: The callback. It gets the event and the unit, if the unit is known.
+        :return: A function that removes the callback.
+        """
+        self._switch_listeners.append(c)
+        return lambda: self._switch_listeners.remove(c)
+
+    @callback
     def _switch_event_handler(self, event: SwitchEvent) -> None:
         """Forward a switch event from the Casambi network to the HA event bus.
 
@@ -889,6 +902,9 @@ class CasambiApi:
                 "event": event.event.name.lower(),
             },
         )
+
+        for c in list(self._switch_listeners):
+            c(event, unit)
 
     @callback
     def _bluetooth_callback(
