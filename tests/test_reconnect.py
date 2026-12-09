@@ -363,3 +363,68 @@ async def test_reconnect_rate_limited_keeps_retrying(
     assert api.available
     assert not hass.config_entries.flow.async_progress()
     assert max(sleeps) >= RECONNECT_BACKOFF_MAX
+
+
+@pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
+async def test_advertisement_ends_backoff_early(
+    hass: HomeAssistant,
+    mock_casambi: MockCasambi,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A network seen again during a long backoff is reconnected right away."""
+    api = await _setup(hass, config_entry)
+
+    attempts = []
+
+    async def _reconnect(_device):
+        attempts.append(_device)
+        if len(attempts) == 1:
+            raise BluetoothError
+        mock_casambi.connected = True
+
+    api._link_up = False  # noqa: SLF001
+    mock_casambi.connected = False
+    mock_casambi.reconnect = AsyncMock(side_effect=_reconnect)
+
+    with (
+        patch("custom_components.casambi_bt.RECONNECT_BACKOFF_START", 3600),
+        patch("custom_components.casambi_bt.RECONNECT_WAKEUP_MIN_INTERVAL", 0),
+    ):
+        api._schedule_reconnect()  # noqa: SLF001
+        await drain(hass)
+        # The first attempt failed and the loop waits for an hour.
+        assert len(attempts) == 1
+        assert api._backoff_sleep is not None  # noqa: SLF001
+
+        api._bluetooth_callback(MagicMock(connectable=True), MagicMock())  # noqa: SLF001
+        await drain(hass)
+
+    assert len(attempts) == 2
+    assert api.available
+    assert api._backoff_sleep is None  # noqa: SLF001
+
+
+@pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
+async def test_advertisement_right_after_attempt_keeps_backoff(
+    hass: HomeAssistant,
+    mock_casambi: MockCasambi,
+    config_entry: MockConfigEntry,
+) -> None:
+    """Advertisements can't make the loop retry in quick succession."""
+    api = await _setup(hass, config_entry)
+
+    mock_casambi.connected = False
+    api._link_up = False  # noqa: SLF001
+    mock_casambi.reconnect = AsyncMock(side_effect=BluetoothError)
+
+    with patch("custom_components.casambi_bt.RECONNECT_BACKOFF_START", 3600):
+        api._schedule_reconnect()  # noqa: SLF001
+        await drain(hass)
+        api._bluetooth_callback(MagicMock(connectable=True), MagicMock())  # noqa: SLF001
+        await drain(hass)
+
+        assert mock_casambi.reconnect.await_count == 1
+        assert api._backoff_sleep is not None  # noqa: SLF001
+
+    await api.disconnect()
+    assert api._backoff_sleep is None  # noqa: SLF001

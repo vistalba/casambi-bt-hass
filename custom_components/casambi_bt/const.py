@@ -18,6 +18,10 @@ CONF_OFFLINE_MODE: Final = "offline_mode"
 RECONNECT_BACKOFF_START: Final = 2
 RECONNECT_BACKOFF_STEP: Final = 2
 RECONNECT_BACKOFF_MAX: Final = 300
+# A connectable advertisement of the network ends the backoff early, but not
+# more often than this (seconds), so a network that advertises but refuses
+# connections isn't retried in a tight loop.
+RECONNECT_WAKEUP_MIN_INTERVAL: Final = 10
 
 # Maximum duration of a single connect/reconnect attempt before it is
 # aborted and retried. Generous because establishing a connection through

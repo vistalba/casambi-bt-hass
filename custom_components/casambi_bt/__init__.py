@@ -58,6 +58,7 @@ from .const import (
     RECONNECT_BACKOFF_MAX,
     RECONNECT_BACKOFF_START,
     RECONNECT_BACKOFF_STEP,
+    RECONNECT_WAKEUP_MIN_INTERVAL,
 )
 from .migration import migrate_legacy_cache, restrict_cache_permissions
 from .services import async_setup_services
@@ -330,6 +331,8 @@ class CasambiApi:
         self._link_up = False
         self._cancel_bluetooth_callback: Callable[[], None] | None = None
         self._reconnect_task: asyncio.Task[None] | None = None
+        self._backoff_sleep: asyncio.Future[None] | None = None
+        self._last_reconnect_attempt = 0.0
         # Set when the network rejected the credentials. No reconnect is
         # attempted until the entry is reloaded (e.g. by a successful
         # reauth), otherwise every advertisement would trigger a login.
@@ -638,8 +641,25 @@ class CasambiApi:
                     backoff = RECONNECT_BACKOFF_MAX
 
             # Add jitter so multiple config entries don't retry in lockstep.
-            await asyncio.sleep(backoff + random.uniform(0, 1))
+            self._last_reconnect_attempt = self.hass.loop.time()
+            await self._backoff(backoff + random.uniform(0, 1))
             backoff = min(RECONNECT_BACKOFF_MAX, backoff * RECONNECT_BACKOFF_STEP)
+
+    async def _backoff(self, delay: float) -> None:
+        """Wait before the next reconnect attempt.
+
+        The wait ends early when the network is seen again (see
+        `_bluetooth_callback`). Otherwise a network that comes back during a
+        long backoff would stay unavailable for up to RECONNECT_BACKOFF_MAX
+        seconds although it is in range.
+        """
+        sleep = asyncio.ensure_future(asyncio.sleep(delay))
+        self._backoff_sleep = sleep
+        try:
+            await asyncio.wait([sleep])
+        finally:
+            self._backoff_sleep = None
+            sleep.cancel()
 
     @property
     def available(self) -> bool:
@@ -865,7 +885,22 @@ class CasambiApi:
         _change: bluetooth.BluetoothChange,
     ) -> None:
         if not self.available and service_info.connectable:
+            self._wake_reconnect()
             self._schedule_reconnect()
+
+    @callback
+    def _wake_reconnect(self) -> None:
+        """End the backoff of a running reconnect loop early."""
+        sleep = self._backoff_sleep
+        if sleep is None or sleep.done():
+            return
+        if (
+            self.hass.loop.time() - self._last_reconnect_attempt
+            < RECONNECT_WAKEUP_MIN_INTERVAL
+        ):
+            return
+        _LOGGER.debug("Casambi network %s seen again, reconnecting now", self.address)
+        sleep.cancel()
 
     def _schedule_reconnect(self) -> None:
         if self._auth_failed:
