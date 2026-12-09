@@ -7,7 +7,13 @@ from homeassistant.const import Platform
 
 DOMAIN: Final = "casambi_bt"
 
-PLATFORMS = [Platform.BINARY_SENSOR, Platform.LIGHT, Platform.SCENE, Platform.NUMBER]
+PLATFORMS = [
+    Platform.BINARY_SENSOR,
+    Platform.EVENT,
+    Platform.LIGHT,
+    Platform.SCENE,
+    Platform.NUMBER,
+]
 
 CONF_IMPORT_GROUPS: Final = "import_groups"
 CONF_BACKUP: Final = "backup"
@@ -18,6 +24,8 @@ CONF_OFFLINE_MODE: Final = "offline_mode"
 # considered dead and replaced. 0 turns the watchdog off.
 CONF_STALE_TIMEOUT: Final = "stale_timeout"
 DEFAULT_STALE_TIMEOUT: Final = 10
+
+EVENT_SWITCH: Final = f"{DOMAIN}_switch_event"
 
 RECONNECT_BACKOFF_START: Final = 2
 RECONNECT_BACKOFF_STEP: Final = 2

@@ -113,6 +113,8 @@ class MockCasambi:
         self.unregisterDisconnectCallback = MagicMock()
         self.registerUnitChangedHandler = MagicMock()
         self.unregisterUnitChangedHandler = MagicMock()
+        self.registerSwitchEventHandler = MagicMock()
+        self.unregisterSwitchEventHandler = MagicMock()
 
         self.connect = AsyncMock(side_effect=self._connect)
         self.disconnect = AsyncMock(side_effect=self._disconnect)

@@ -178,6 +178,11 @@
       "vertical": {
         "name": "Vertical"
       }
+    },
+    "event": {
+      "button": {
+        "name": "Button {button}"
+      }
     }
   },
   "issues": {
