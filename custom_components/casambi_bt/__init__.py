@@ -9,6 +9,7 @@ from pathlib import Path
 import random
 import re
 import shutil
+from time import monotonic
 from typing import Any, Final
 
 from bleak.backends.device import BLEDevice
@@ -51,7 +52,9 @@ from .const import (
     COMMAND_TIMEOUT,
     CONF_IMPORT_GROUPS,
     CONF_OFFLINE_MODE,
+    CONF_STALE_TIMEOUT,
     CONNECT_TIMEOUT,
+    DEFAULT_STALE_TIMEOUT,
     DOMAIN,
     NETWORK_REFRESH_INTERVAL,
     PLATFORMS,
@@ -59,6 +62,7 @@ from .const import (
     RECONNECT_BACKOFF_START,
     RECONNECT_BACKOFF_STEP,
     RECONNECT_WAKEUP_MIN_INTERVAL,
+    STALE_CHECK_INTERVAL,
 )
 from .migration import migrate_legacy_cache, restrict_cache_permissions
 from .services import async_setup_services
@@ -147,6 +151,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: CasambiConfigEntry) -> b
             api.async_refresh_network,
             NETWORK_REFRESH_INTERVAL,
             name="casambi_bt network refresh",
+        )
+    )
+    entry.async_on_unload(
+        async_track_time_interval(
+            hass,
+            api.async_check_stale,
+            STALE_CHECK_INTERVAL,
+            name="casambi_bt stale connection check",
         )
     )
 
@@ -332,6 +344,8 @@ class CasambiApi:
         self._cancel_bluetooth_callback: Callable[[], None] | None = None
         self._reconnect_task: asyncio.Task[None] | None = None
         self._backoff_sleep: asyncio.Future[None] | None = None
+        # time.monotonic() when the current connection came up.
+        self._connected_at = 0.0
         self._last_reconnect_attempt = 0.0
         # Set when the network rejected the credentials. No reconnect is
         # attempted until the entry is reloaded (e.g. by a successful
@@ -479,6 +493,7 @@ class CasambiApi:
                     f"Connection attempt to {self.address} timed out"
                 ) from err
             self._link_up = True
+            self._connected_at = monotonic()
             ir.async_delete_issue(self.hass, DOMAIN, self._cache_issue_id)
         except BluetoothError as err:
             raise ConfigEntryNotReady(
@@ -582,7 +597,13 @@ class CasambiApi:
                     raise BluetoothDeviceNotFoundError  # noqa: TRY301
 
                 try:
-                    await asyncio.wait_for(self.casa.reconnect(device), CONNECT_TIMEOUT)
+                    # A link that is considered down is replaced even if the
+                    # library still reports it as connected, e.g. after the
+                    # stale connection check found it silent.
+                    await asyncio.wait_for(
+                        self.casa.reconnect(device, force=not self._link_up),
+                        CONNECT_TIMEOUT,
+                    )
                 except TimeoutError as err:
                     raise BluetoothError("Reconnect attempt timed out.") from err
                 if not self.casa.connected:
@@ -590,6 +611,7 @@ class CasambiApi:
                         "Reconnect returned without a connection."
                     )
                 self._link_up = True
+                self._connected_at = monotonic()
                 _LOGGER.info("Reconnected to Casambi network %s", self.address)
                 self._notify_connection_state()
                 break
@@ -727,6 +749,12 @@ class CasambiApi:
             "library_connected": self.casa.connected,
             "reconnect_task": task_info,
             "connect_timeout": CONNECT_TIMEOUT,
+            "stale_timeout": self.stale_timeout,
+            "seconds_since_last_activity": (
+                round(monotonic() - last_activity, 1)
+                if (last_activity := self.casa.lastActivity) is not None
+                else None
+            ),
             "backoff": {
                 "start": RECONNECT_BACKOFF_START,
                 "step": RECONNECT_BACKOFF_STEP,
@@ -810,6 +838,37 @@ class CasambiApi:
         except Exception:
             _LOGGER.exception("Error during disconnect.")
         self.casa.unregisterUnitChangedHandler(self._unit_changed_handler)
+
+    @property
+    def stale_timeout(self) -> float:
+        """Return the seconds without data after which the link is replaced."""
+        minutes = self.conf_entry.options.get(CONF_STALE_TIMEOUT, DEFAULT_STALE_TIMEOUT)
+        return float(minutes) * 60
+
+    @callback
+    def async_check_stale(self, _now: datetime | None = None) -> None:
+        """Replace a connection that seems to be up but delivers no data.
+
+        A link can drop without a disconnect event, e.g. behind a bluetooth
+        proxy. casambi-bt has no ping, so the only check that doesn't send a
+        command to the lights is whether any data arrived recently.
+        Based on the staleness watchdog of MattHodge/casambi-bt-hass.
+        """
+        if not self.stale_timeout or not self.available:
+            return
+        last = max(self.casa.lastActivity or 0.0, self._connected_at)
+        silent_for = monotonic() - last
+        if silent_for < self.stale_timeout:
+            return
+        _LOGGER.warning(
+            "No data from Casambi network %s for %d minutes although the "
+            "connection seems up. Reconnecting.",
+            self.address,
+            silent_for // 60,
+        )
+        self._link_up = False
+        self._notify_connection_state()
+        self._schedule_reconnect()
 
     @callback
     def _casa_disconnect(self) -> None:

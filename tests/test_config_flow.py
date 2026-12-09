@@ -18,6 +18,8 @@ from custom_components.casambi_bt.config_flow import _validate_input
 from custom_components.casambi_bt.const import (
     CONF_IMPORT_GROUPS,
     CONF_OFFLINE_MODE,
+    CONF_STALE_TIMEOUT,
+    DEFAULT_STALE_TIMEOUT,
     DOMAIN,
 )
 from homeassistant.config_entries import (
@@ -368,7 +370,11 @@ async def test_options_flow_reloads(
     await hass.async_block_till_done()
 
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert config_entry.options == {CONF_IMPORT_GROUPS: True, CONF_OFFLINE_MODE: False}
+    assert config_entry.options == {
+        CONF_IMPORT_GROUPS: True,
+        CONF_OFFLINE_MODE: False,
+        CONF_STALE_TIMEOUT: DEFAULT_STALE_TIMEOUT,
+    }
     assert config_entry.state is ConfigEntryState.LOADED
     assert mock_casambi.connect.await_count == 2
 
@@ -705,4 +711,24 @@ async def test_options_offline_mode_needs_password_to_go_online(
     )
     await hass.async_block_till_done()
     assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert entry.options == {CONF_IMPORT_GROUPS: False, CONF_OFFLINE_MODE: True}
+    assert entry.options == {
+        CONF_IMPORT_GROUPS: False,
+        CONF_OFFLINE_MODE: True,
+        CONF_STALE_TIMEOUT: DEFAULT_STALE_TIMEOUT,
+    }
+
+
+async def test_options_flow_sets_stale_timeout(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """The stale timeout can be changed and turned off."""
+    config_entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(config_entry.entry_id)
+    result = await hass.config_entries.options.async_configure(
+        result["flow_id"],
+        {CONF_IMPORT_GROUPS: True, CONF_OFFLINE_MODE: False, CONF_STALE_TIMEOUT: 0},
+    )
+
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert config_entry.options[CONF_STALE_TIMEOUT] == 0

@@ -451,3 +451,28 @@ async def test_disconnect_callback_reconnects(
     link.gatts[0].disconnect.assert_awaited()
     assert len(link.gatts) == 2
     assert api.available
+
+
+async def test_silent_link_is_replaced(
+    hass: HomeAssistant, link: FakeLink, entry: MockConfigEntry
+) -> None:
+    """A link without data for the stale timeout is replaced.
+
+    The library still reports the link as connected, so only a forced
+    reconnect replaces it.
+    """
+    await _setup(hass, entry)
+    api = entry.runtime_data
+    assert api.casa.connected
+    silent = link.gatts[0]
+
+    with patch(
+        "custom_components.casambi_bt.monotonic",
+        return_value=api._connected_at + api.stale_timeout,  # noqa: SLF001
+    ):
+        api.async_check_stale()
+    await drain(hass)
+
+    silent.disconnect.assert_awaited()
+    assert len(link.gatts) == 2
+    assert api.available

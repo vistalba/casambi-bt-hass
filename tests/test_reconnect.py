@@ -9,7 +9,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.casambi_bt import CasambiApi
-from custom_components.casambi_bt.const import RECONNECT_BACKOFF_MAX
+from custom_components.casambi_bt.const import CONF_STALE_TIMEOUT, RECONNECT_BACKOFF_MAX
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
@@ -63,7 +63,7 @@ async def test_reconnect_retries_on_bluetooth_error(
 
     attempts = []
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         attempts.append(_device)
         if len(attempts) == 1:
             raise BluetoothError
@@ -92,7 +92,7 @@ async def test_reconnect_times_out_and_retries(
 
     attempts = []
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         attempts.append(_device)
         if len(attempts) == 1:
             # Never resolves: must be aborted by the timeout wrapper.
@@ -125,7 +125,7 @@ async def test_disconnect_cancels_reconnect(
 
     hanging = asyncio.Event()
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         await hanging.wait()
         mock_casambi.connected = True
 
@@ -195,7 +195,7 @@ async def test_reconnect_survives_persistent_errors(
     attempts = []
     sleeps: list[float] = []
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         attempts.append(_device)
         if len(attempts) <= len(errors):
             raise errors[len(attempts) - 1]
@@ -250,7 +250,7 @@ async def test_reconnect_edge_cases(
 
     attempts = []
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         attempts.append(_device)
         # The first call returns without connecting.
         mock_casambi.connected = len(attempts) > 1
@@ -314,7 +314,7 @@ async def test_no_reconnect_after_disconnect(
 
     hanging = asyncio.Event()
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         await hanging.wait()
 
     mock_casambi.connected = False
@@ -343,7 +343,7 @@ async def test_reconnect_rate_limited_keeps_retrying(
     attempts = []
     sleeps: list[float] = []
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         attempts.append(_device)
         if len(attempts) == 1:
             raise AuthenticationError("Not authenticated!")
@@ -376,7 +376,7 @@ async def test_advertisement_ends_backoff_early(
 
     attempts = []
 
-    async def _reconnect(_device):
+    async def _reconnect(_device, **_kwargs):
         attempts.append(_device)
         if len(attempts) == 1:
             raise BluetoothError
@@ -428,3 +428,103 @@ async def test_advertisement_right_after_attempt_keeps_backoff(
 
     await api.disconnect()
     assert api._backoff_sleep is None  # noqa: SLF001
+
+
+@pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
+async def test_silent_connection_is_replaced(
+    hass: HomeAssistant,
+    mock_casambi: MockCasambi,
+    config_entry: MockConfigEntry,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """A connection without data for the stale timeout is replaced.
+
+    The library still reports itself as connected, so the reconnect has to
+    be forced.
+    """
+    api = await _setup(hass, config_entry)
+    connection_updates = MagicMock()
+    api.register_connection_updates(connection_updates)
+    assert api.stale_timeout == 600
+
+    with patch("custom_components.casambi_bt.monotonic") as monotonic:
+        connected_at = api._connected_at  # noqa: SLF001
+        mock_casambi.lastActivity = connected_at + 60
+        monotonic.return_value = connected_at + 60 + 599
+        api.async_check_stale()
+        await drain(hass)
+        mock_casambi.reconnect.assert_not_awaited()
+        assert api.available
+
+        monotonic.return_value = connected_at + 60 + 600
+        api.async_check_stale()
+        assert not api.available
+        await drain(hass)
+
+    mock_casambi.reconnect.assert_awaited_once()
+    assert mock_casambi.reconnect.await_args.kwargs == {"force": True}
+    assert api.available
+    assert connection_updates.call_count == 2
+    assert "No data from Casambi network" in caplog.text
+
+
+@pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
+async def test_stale_check_uses_connect_time_without_data(
+    hass: HomeAssistant,
+    mock_casambi: MockCasambi,
+    config_entry: MockConfigEntry,
+) -> None:
+    """Without any data yet the time since the connect counts."""
+    api = await _setup(hass, config_entry)
+    mock_casambi.lastActivity = None
+
+    with patch(
+        "custom_components.casambi_bt.monotonic",
+        return_value=api._connected_at + 599,  # noqa: SLF001
+    ):
+        api.async_check_stale()
+    assert api.available
+
+
+@pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
+async def test_stale_check_can_be_turned_off(
+    hass: HomeAssistant,
+    mock_casambi: MockCasambi,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A stale timeout of 0 turns the check off."""
+    config_entry = MockConfigEntry(
+        domain=config_entry.domain,
+        title=config_entry.title,
+        data=config_entry.data,
+        options={**config_entry.options, CONF_STALE_TIMEOUT: 0},
+        unique_id=config_entry.unique_id,
+        version=config_entry.version,
+        minor_version=config_entry.minor_version,
+    )
+    api = await _setup(hass, config_entry)
+
+    with patch(
+        "custom_components.casambi_bt.monotonic",
+        return_value=api._connected_at + 10**6,  # noqa: SLF001
+    ):
+        api.async_check_stale()
+    await drain(hass)
+
+    assert api.available
+    mock_casambi.reconnect.assert_not_awaited()
+
+
+@pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
+async def test_failed_write_does_not_force_a_reconnect(
+    hass: HomeAssistant,
+    mock_casambi: MockCasambi,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A reconnect for a link that is still considered up isn't forced."""
+    api = await _setup(hass, config_entry)
+
+    api._schedule_reconnect()  # noqa: SLF001
+    await drain(hass)
+
+    assert mock_casambi.reconnect.await_args.kwargs == {"force": False}

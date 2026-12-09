@@ -102,6 +102,7 @@ class MockCasambi:
     def __init__(self) -> None:
         """Initialize with a disconnected, empty network."""
         self.connected = False
+        self.lastActivity: float | None = None
         self.units: list = []
         self.groups: list = []
         self.scenes: list = []
@@ -144,7 +145,7 @@ class MockCasambi:
     async def _disconnect(self) -> None:
         self.connected = False
 
-    async def _reconnect(self, _device) -> None:
+    async def _reconnect(self, _device, **_kwargs) -> None:
         self.connected = True
 
 

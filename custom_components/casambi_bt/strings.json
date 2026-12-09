@@ -116,11 +116,13 @@
         "title": "Casambi network options",
         "data": {
           "import_groups": "Import groups",
-          "offline_mode": "Offline mode"
+          "offline_mode": "Offline mode",
+          "stale_timeout": "Reconnect after minutes without data"
         },
         "data_description": {
           "import_groups": "Create light and number entities for the groups of the network. The integration reloads after a change.",
-          "offline_mode": "Never contact the Casambi cloud. The network runs from its cached configuration; changes made in the Casambi app need a new offline backup."
+          "offline_mode": "Never contact the Casambi cloud. The network runs from its cached configuration; changes made in the Casambi app need a new offline backup.",
+          "stale_timeout": "Replace the bluetooth connection if no data arrived from the network for this many minutes although it seems connected. This detects links that dropped silently, e.g. behind a bluetooth proxy. 0 turns the check off."
         }
       }
     },

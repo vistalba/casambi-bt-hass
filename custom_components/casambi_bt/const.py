@@ -14,6 +14,10 @@ CONF_BACKUP: Final = "backup"
 # Never contact the Casambi cloud: the network only runs from its cache,
 # e.g. one restored from an offline backup.
 CONF_OFFLINE_MODE: Final = "offline_mode"
+# Minutes without any data from a connected network before the link is
+# considered dead and replaced. 0 turns the watchdog off.
+CONF_STALE_TIMEOUT: Final = "stale_timeout"
+DEFAULT_STALE_TIMEOUT: Final = 10
 
 RECONNECT_BACKOFF_START: Final = 2
 RECONNECT_BACKOFF_STEP: Final = 2
@@ -22,6 +26,8 @@ RECONNECT_BACKOFF_MAX: Final = 300
 # more often than this (seconds), so a network that advertises but refuses
 # connections isn't retried in a tight loop.
 RECONNECT_WAKEUP_MIN_INTERVAL: Final = 10
+# How often the watchdog checks for a silent connection.
+STALE_CHECK_INTERVAL: Final = timedelta(minutes=1)
 
 # Maximum duration of a single connect/reconnect attempt before it is
 # aborted and retried. Generous because establishing a connection through

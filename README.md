@@ -39,6 +39,7 @@ The network is discovered automatically when a bluetooth adapter or proxy that s
 | Password | Password of the Casambi network (not of your Casambi account). |
 | Import groups | Create entities for the groups of the network. Can be changed later under *Configure*; the integration reloads afterwards. |
 | Offline mode | Never contact the Casambi cloud (option under *Configure*, and asked when restoring an offline backup). The network runs from its cached configuration and needs no password; changes made in the Casambi app need a new offline backup. Without the offline mode the password is required and the cloud is checked for changes. |
+| Reconnect after minutes without data | If the network sends no data for this many minutes although it seems connected, the bluetooth connection is replaced (option under *Configure*, default 10, 0 turns it off). This detects connections that dropped silently, e.g. behind a bluetooth proxy. |
 
 The password can be changed with *Reconfigure* on the integration page. If the network rejects the stored password, Home Assistant asks for the new one (re-authentication). Both check the password with the Casambi cloud, so they need an internet connection. If the cloud temporarily refuses new logins, wait a few minutes and try again.
 
@@ -66,7 +67,7 @@ Not supported yet:
 
 ### Data updates
 
-The integration keeps a bluetooth connection to the network and receives state changes as they happen (push). No polling is done. If the connection drops, it reconnects automatically with increasing delays and logs the loss and the recovery once at info level. All entities are unavailable while the connection is down.
+The integration keeps a bluetooth connection to the network and receives state changes as they happen (push). No polling is done. If the connection drops, it reconnects automatically with increasing delays and logs the loss and the recovery once at info level. A connection that stays silent for longer than the configured time is replaced as well. When the network is seen again during a long delay, it reconnects right away. All entities are unavailable while the connection is down.
 
 The configuration of the network (units, groups, scenes and the keys of the network) comes from the Casambi cloud and is cached. Home Assistant starts the network from this cache and checks the cloud in the background right after the start and every 24 hours. Units, groups and scenes added in the Casambi app are added right away without interrupting the connection. Any other change (e.g. deleted or renamed units) makes the integration reload by itself, which also removes deleted units.
 

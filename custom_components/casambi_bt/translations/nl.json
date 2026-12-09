@@ -116,11 +116,13 @@
         "title": "Opties van het Casambi netwerk",
         "data": {
           "import_groups": "Groepen importeren",
-          "offline_mode": "Offline modus"
+          "offline_mode": "Offline modus",
+          "stale_timeout": "Opnieuw verbinden na minuten zonder gegevens"
         },
         "data_description": {
           "import_groups": "Licht- en nummerentiteiten aanmaken voor de groepen van het netwerk. De integratie wordt na een wijziging opnieuw geladen.",
-          "offline_mode": "Nooit contact opnemen met de Casambi cloud. Het netwerk draait vanuit de opgeslagen configuratie; wijzigingen in de Casambi app vereisen een nieuwe offline back-up."
+          "offline_mode": "Nooit contact opnemen met de Casambi cloud. Het netwerk draait vanuit de opgeslagen configuratie; wijzigingen in de Casambi app vereisen een nieuwe offline back-up.",
+          "stale_timeout": "Bouwt de bluetoothverbinding opnieuw op als het netwerk zoveel minuten geen gegevens heeft gestuurd, hoewel het verbonden lijkt. Zo worden stil verbroken verbindingen herkend, bijvoorbeeld achter een bluetooth-proxy. 0 schakelt de controle uit."
         }
       }
     },

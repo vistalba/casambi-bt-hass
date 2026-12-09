@@ -40,6 +40,9 @@ from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     TextSelector,
     TextSelectorConfig,
     TextSelectorType,
@@ -53,7 +56,14 @@ from . import (
     get_cache_dir,
     is_rate_limited,
 )
-from .const import CONF_BACKUP, CONF_IMPORT_GROUPS, CONF_OFFLINE_MODE, DOMAIN
+from .const import (
+    CONF_BACKUP,
+    CONF_IMPORT_GROUPS,
+    CONF_OFFLINE_MODE,
+    CONF_STALE_TIMEOUT,
+    DEFAULT_STALE_TIMEOUT,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,6 +107,15 @@ OPTIONS_SCHEMA: Final = vol.Schema(
     {
         vol.Required(CONF_IMPORT_GROUPS, default=True): BooleanSelector(),
         vol.Required(CONF_OFFLINE_MODE, default=False): BooleanSelector(),
+        vol.Required(CONF_STALE_TIMEOUT, default=DEFAULT_STALE_TIMEOUT): NumberSelector(
+            NumberSelectorConfig(
+                min=0,
+                max=1440,
+                step=1,
+                unit_of_measurement="min",
+                mode=NumberSelectorMode.BOX,
+            )
+        ),
     }
 )
 
