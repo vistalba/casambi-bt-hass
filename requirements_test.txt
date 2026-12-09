@@ -2,7 +2,7 @@ pytest
 pytest-cov
 pytest-asyncio
 pytest-homeassistant-custom-component
-casambi-bt==0.5.0b4
+casambi-bt @ git+https://github.com/vistalba/casambi-bt@17f8fb62d192e725e4922c9c6a153d8d386ffdd3
 # Needed to import homeassistant.components.usb / bluetooth on all platforms.
 pyserial
 aiousbwatcher
