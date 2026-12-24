@@ -100,7 +100,8 @@
       "cloud_unreachable": "Die Casambi Cloud ist nicht erreichbar, daher kann das Passwort nicht geprüft werden. Prüfe die Internetverbindung und versuche es erneut.",
       "invalid_backup": "Das ist kein gültiges Offline-Backup.",
       "wrong_network": "Das Backup gehört zu einem anderen Netzwerk.",
-      "password_required": "Ohne Offline-Modus wird das Passwort des Netzwerks benötigt."
+      "password_required": "Ohne Offline-Modus wird das Passwort des Netzwerks benötigt.",
+      "network_not_in_cloud": "Die Casambi Cloud kennt kein Netzwerk mit dieser Adresse. Prüfe, ob sie der Netzwerk-ID in der Casambi App entspricht (Bearbeitungsmodus, Details der Leuchte) und ob das Netzwerk über die Casambi Cloud geteilt ist."
     },
     "abort": {
       "already_configured": "Netzwerk ist bereits konfiguriert",

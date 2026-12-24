@@ -100,7 +100,8 @@
       "cloud_unreachable": "The Casambi cloud is not reachable, so the password can't be verified. Check the internet connection and try again.",
       "invalid_backup": "This isn't a valid offline backup.",
       "wrong_network": "The backup belongs to another network.",
-      "password_required": "The password of the network is required without the offline mode."
+      "password_required": "The password of the network is required without the offline mode.",
+      "network_not_in_cloud": "The Casambi cloud doesn't know a network with this address. Check that it matches the network ID in the Casambi app (edit mode, luminaire details) and that the network is shared through the Casambi cloud."
     },
     "abort": {
       "already_configured": "[%key:common::config_flow::abort::already_configured_device%]",

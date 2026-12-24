@@ -86,6 +86,8 @@ class FakeCloud:
         self.offline = False
         self.session_status = 200
         self.network = _network(revision=1, units=1)
+        # Whether the cloud knows a network under the address.
+        self.knows_network = True
         self.requests: list[str] = []
 
     def handler(self, request: httpx.Request) -> httpx.Response:
@@ -94,7 +96,7 @@ class FakeCloud:
         if self.offline:
             raise httpx.ConnectError("offline", request=request)
         path = request.url.path
-        if path == f"/network/uuid/{TEST_UUID}":
+        if path == f"/network/uuid/{TEST_UUID}" and self.knows_network:
             return httpx.Response(200, json={"id": NETWORK_ID})
         if path == f"/network/{NETWORK_ID}/session":
             if self.session_status != 200:
@@ -451,3 +453,29 @@ async def test_disconnect_callback_reconnects(
     link.gatts[0].disconnect.assert_awaited()
     assert len(link.gatts) == 2
     assert api.available
+
+
+async def test_network_unknown_to_the_cloud_has_its_own_error(
+    hass: HomeAssistant, cloud: FakeCloud, tmp_path
+) -> None:
+    """A 404 for the network address isn't reported as a bluetooth problem.
+
+    The network is in range, but the cloud knows no network under its
+    address (lkempf/casambi-bt-hass#189).
+    """
+    cloud.knows_network = False
+    hass.config.config_dir = str(tmp_path)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_USER}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"next_step_id": "cloud"}
+    )
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {CONF_ADDRESS: TEST_ADDRESS, CONF_PASSWORD: PASSWORD, CONF_IMPORT_GROUPS: True},
+    )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": "network_not_in_cloud"}
+    assert f"/network/uuid/{TEST_UUID}" in cloud.requests

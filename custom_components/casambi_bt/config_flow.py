@@ -14,6 +14,7 @@ from bleak.backends.device import BLEDevice
 from CasambiBt import Casambi, normalizeAddress
 from CasambiBt.errors import (
     AuthenticationError,
+    BluetoothDeviceNotFoundError,
     CasambiBtError,
     CloudUnavailableError,
     NetworkNotFoundError,
@@ -140,7 +141,7 @@ async def _validate_input(
     bt_device = async_ble_device_from_address(hass, address, connectable=True)
 
     if not bt_device:
-        raise NetworkNotFoundError
+        raise BluetoothDeviceNotFoundError
 
     if verify_password:
         temp_dir = Path(await hass.async_add_executor_job(tempfile.mkdtemp))
@@ -209,7 +210,7 @@ async def _restore_backup(
 
     bt_device = async_ble_device_from_address(hass, address, connectable=True)
     if not bt_device:
-        raise NetworkNotFoundError
+        raise BluetoothDeviceNotFoundError
 
     try:
         await casa.connect(bt_device, password, preferCache=True)
@@ -284,6 +285,16 @@ class CasambiConfigFlow(ConfigFlow, domain=DOMAIN):
         except NetworkOnlineUpdateNeededError:
             _LOGGER.debug("Casambi cloud not reachable", exc_info=True)
             errors["base"] = "cloud_unreachable"
+        except NetworkNotFoundError:
+            # The cloud answered 404 for the address: it knows no network
+            # under it. Bluetooth works, so "cannot connect" would mislead.
+            # See lkempf/casambi-bt-hass#189.
+            _LOGGER.warning(
+                "The Casambi cloud doesn't know a network with this address. "
+                "Check that it matches the network ID in the Casambi app and "
+                "that the network is shared through the Casambi cloud"
+            )
+            errors["base"] = "network_not_in_cloud"
         except CasambiBtError:
             _LOGGER.debug("Connecting failed", exc_info=True)
             errors["base"] = "cannot_connect"

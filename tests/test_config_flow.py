@@ -7,6 +7,7 @@ from CasambiBt.errors import (
     AuthenticationError,
     BluetoothError,
     CloudUnavailableError,
+    NetworkNotFoundError,
     NetworkOnlineUpdateNeededError,
     OfflineBackupError,
 )
@@ -156,6 +157,8 @@ async def test_user_flow_invalid_address(hass: HomeAssistant) -> None:
         (CloudUnavailableError("Login failed: 503", 503), "cloud_unreachable"),
         (AuthenticationError("Not authenticated!"), "cannot_connect"),
         (BluetoothError(), "cannot_connect"),
+        # The cloud answered 404 for the address (lkempf/casambi-bt-hass#189).
+        (NetworkNotFoundError("API failed to find network."), "network_not_in_cloud"),
         (RuntimeError("boom"), "unknown"),
     ],
 )
