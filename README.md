@@ -29,6 +29,42 @@ Add this repository as custom repository in the HACS store (HACS -> integrations
 4. Click the Download button at the bottom right
 5. Restart Home Assistant
 
+### Switching from lkempf/casambi-bt-hass
+
+This fork uses the same `casambi_bt` folder and domain as
+[lkempf/casambi-bt-hass](https://github.com/lkempf/casambi-bt-hass), so the
+two can't be installed side by side. The Marketplace (HACS) refuses to
+install the fork while the original is installed, with the message "The
+casambi_bt directory belongs to lkempf/casambi-bt-hass". It also refuses to
+uninstall an integration that is still set up and only offers "Delete and
+uninstall", which deletes your Casambi devices and entities.
+
+To switch and keep your setup, replace the files by hand:
+
+1. Create a backup of Home Assistant.
+2. Download the version you want to test as a zip, e.g.
+   `https://github.com/vistalba/casambi-bt-hass/archive/refs/tags/v0.3.0-beta19.zip`.
+3. Replace the folder `config/custom_components/casambi_bt` with the folder
+   `custom_components/casambi_bt` from the zip, for example with the Samba
+   share, the File editor or SSH add-on. Replace the whole folder; don't copy
+   the new files over the old ones.
+4. Restart Home Assistant.
+
+Your config entries, devices and entities are kept and migrated to the new
+version. Afterwards, keep in mind:
+
+- The Marketplace still lists the original version as installed and doesn't
+  update the fork. Update it the same way, by replacing the folder.
+- Don't install updates that the Marketplace offers for the original
+  version: they overwrite the fork.
+- The migrated config entries can't be used by older versions. Going back to
+  the original version needs a new setup of each network.
+
+If you prefer to stay with the Marketplace, use "Delete and uninstall" on the
+original, add this repository as a custom repository, install it and set up
+each network again. Devices, entities and their settings, such as names and
+areas, are created again from scratch.
+
 ## Configuration
 
 The network is discovered automatically when a bluetooth adapter or proxy that supports connections is in range. It can also be added manually under *Settings -> Devices & services -> Add integration -> Casambi Bluetooth*, either with the Casambi cloud (address and password) or from an offline backup (see *Offline operation and offline backup*).
