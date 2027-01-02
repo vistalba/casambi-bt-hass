@@ -43,7 +43,7 @@ from homeassistant.helpers import (
     issue_registry as ir,
 )
 from homeassistant.helpers.device_registry import DeviceEntry
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.helpers.httpx_client import get_async_client
 from homeassistant.helpers.typing import ConfigType
 
@@ -332,6 +332,8 @@ class CasambiApi:
         self._cancel_bluetooth_callback: Callable[[], None] | None = None
         self._reconnect_task: asyncio.Task[None] | None = None
         self._backoff_sleep: asyncio.Future[None] | None = None
+        # A wake-up that came too soon after an attempt, see _wake_reconnect.
+        self._cancel_deferred_wake: CALLBACK_TYPE | None = None
         self._last_reconnect_attempt = 0.0
         # Set when the network rejected the credentials. No reconnect is
         # attempted until the entry is reloaded (e.g. by a successful
@@ -660,6 +662,7 @@ class CasambiApi:
         finally:
             self._backoff_sleep = None
             sleep.cancel()
+            self._cancel_deferred_wake_up()
 
     @property
     def available(self) -> bool:
@@ -894,13 +897,37 @@ class CasambiApi:
         sleep = self._backoff_sleep
         if sleep is None or sleep.done():
             return
-        if (
-            self.hass.loop.time() - self._last_reconnect_attempt
-            < RECONNECT_WAKEUP_MIN_INTERVAL
-        ):
+        since_attempt = self.hass.loop.time() - self._last_reconnect_attempt
+        if since_attempt < RECONNECT_WAKEUP_MIN_INTERVAL:
+            # Don't retry in quick succession, but don't drop the wake-up
+            # either: Home Assistant doesn't pass on advertisements that
+            # don't change, so another one may never come and the loop
+            # would wait for its whole backoff (lkempf/casambi-bt#83).
+            if self._cancel_deferred_wake is None:
+                self._cancel_deferred_wake = async_call_later(
+                    self.hass,
+                    RECONNECT_WAKEUP_MIN_INTERVAL - since_attempt,
+                    self._deferred_wake_up,
+                )
             return
         _LOGGER.debug("Casambi network %s seen again, reconnecting now", self.address)
         sleep.cancel()
+
+    @callback
+    def _deferred_wake_up(self, _now: datetime) -> None:
+        """End the backoff for a wake-up that came too soon after an attempt."""
+        self._cancel_deferred_wake = None
+        sleep = self._backoff_sleep
+        if sleep is None or sleep.done():
+            return
+        _LOGGER.debug("Casambi network %s seen again, reconnecting now", self.address)
+        sleep.cancel()
+
+    @callback
+    def _cancel_deferred_wake_up(self) -> None:
+        if self._cancel_deferred_wake is not None:
+            self._cancel_deferred_wake()
+            self._cancel_deferred_wake = None
 
     def _schedule_reconnect(self) -> None:
         if self._auth_failed:
