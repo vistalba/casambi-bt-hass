@@ -13,7 +13,10 @@ from pytest_homeassistant_custom_component.common import (
 )
 
 from custom_components.casambi_bt import CasambiApi
-from custom_components.casambi_bt.const import RECONNECT_BACKOFF_MAX
+from custom_components.casambi_bt.const import (
+    RECONNECT_BACKOFF_MAX,
+    RECONNECT_WAKEUP_MIN_INTERVAL,
+)
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
@@ -411,12 +414,58 @@ async def test_advertisement_ends_backoff_early(
 
 
 @pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
-async def test_advertisement_right_after_attempt_keeps_backoff(
+async def test_advertisement_right_after_attempt_is_deferred(
     hass: HomeAssistant,
     mock_casambi: MockCasambi,
     config_entry: MockConfigEntry,
 ) -> None:
-    """Advertisements can't make the loop retry in quick succession."""
+    """An advertisement right after an attempt wakes the loop a bit later.
+
+    The loop must not retry in quick succession, but the wake-up must not be
+    lost either: Home Assistant doesn't pass on unchanged advertisements, so
+    the next one may never come (lkempf/casambi-bt#83).
+    """
+    api = await _setup(hass, config_entry)
+
+    mock_casambi.connected = False
+    api._link_up = False  # noqa: SLF001
+    mock_casambi.reconnect = AsyncMock(side_effect=BluetoothError)
+
+    with patch("custom_components.casambi_bt.RECONNECT_BACKOFF_START", 3600):
+        api._schedule_reconnect()  # noqa: SLF001
+        await drain(hass)
+        # Two advertisements right after the failed attempt.
+        api._bluetooth_callback(MagicMock(connectable=True), MagicMock())  # noqa: SLF001
+        api._bluetooth_callback(MagicMock(connectable=True), MagicMock())  # noqa: SLF001
+        await drain(hass)
+
+        # No immediate retry.
+        assert mock_casambi.reconnect.await_count == 1
+        assert api._backoff_sleep is not None  # noqa: SLF001
+
+        async def _reconnect(_device):
+            mock_casambi.connected = True
+
+        mock_casambi.reconnect = AsyncMock(side_effect=_reconnect)
+        async_fire_time_changed(
+            hass, dt_util.utcnow() + timedelta(seconds=RECONNECT_WAKEUP_MIN_INTERVAL)
+        )
+        await drain(hass)
+
+    # One deferred retry for both advertisements, long before the backoff.
+    assert mock_casambi.reconnect.await_count == 1
+    assert api.available
+    assert api._backoff_sleep is None  # noqa: SLF001
+    assert api._cancel_deferred_wake is None  # noqa: SLF001
+
+
+@pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
+async def test_deferred_wake_up_is_cancelled_on_disconnect(
+    hass: HomeAssistant,
+    mock_casambi: MockCasambi,
+    config_entry: MockConfigEntry,
+) -> None:
+    """A pending deferred wake-up doesn't outlive the reconnect loop."""
     api = await _setup(hass, config_entry)
 
     mock_casambi.connected = False
@@ -428,12 +477,17 @@ async def test_advertisement_right_after_attempt_keeps_backoff(
         await drain(hass)
         api._bluetooth_callback(MagicMock(connectable=True), MagicMock())  # noqa: SLF001
         await drain(hass)
-
-        assert mock_casambi.reconnect.await_count == 1
-        assert api._backoff_sleep is not None  # noqa: SLF001
+        assert api._cancel_deferred_wake is not None  # noqa: SLF001
 
     await api.disconnect()
     assert api._backoff_sleep is None  # noqa: SLF001
+    assert api._cancel_deferred_wake is None  # noqa: SLF001
+
+    async_fire_time_changed(
+        hass, dt_util.utcnow() + timedelta(seconds=RECONNECT_WAKEUP_MIN_INTERVAL)
+    )
+    await drain(hass)
+    assert mock_casambi.reconnect.await_count == 1
 
 
 @pytest.mark.usefixtures("mock_bluetooth", "enable_bluetooth")
