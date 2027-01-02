@@ -43,7 +43,7 @@ To switch and keep your setup, replace the files by hand:
 
 1. Create a backup of Home Assistant.
 2. Download the version you want to test as a zip, e.g.
-   `https://github.com/vistalba/casambi-bt-hass/archive/refs/tags/v0.3.0-beta19.zip`.
+   `https://github.com/vistalba/casambi-bt-hass/archive/refs/tags/v0.3.0-beta20.zip`.
 3. Replace the folder `config/custom_components/casambi_bt` with the folder
    `custom_components/casambi_bt` from the zip, for example with the Samba
    share, the File editor or SSH add-on. Replace the whole folder; don't copy
