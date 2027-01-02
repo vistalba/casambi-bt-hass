@@ -100,7 +100,8 @@
       "cloud_unreachable": "De Casambi cloud is niet bereikbaar, daardoor kan het wachtwoord niet worden gecontroleerd. Controleer de internetverbinding en probeer het opnieuw.",
       "invalid_backup": "Dit is geen geldige offline back-up.",
       "wrong_network": "De back-up hoort bij een ander netwerk.",
-      "password_required": "Zonder offline modus is het wachtwoord van het netwerk vereist."
+      "password_required": "Zonder offline modus is het wachtwoord van het netwerk vereist.",
+      "network_not_in_cloud": "De Casambi-cloud kent geen netwerk met dit adres. Controleer of het overeenkomt met de netwerk-ID in de Casambi-app (bewerkmodus, details van de armatuur) en of het netwerk via de Casambi-cloud wordt gedeeld."
     },
     "abort": {
       "already_configured": "Apparaat is al geconfigureerd",
